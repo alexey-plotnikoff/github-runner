@@ -20,10 +20,10 @@ RUN apt-get install -y docker-ce-cli
 WORKDIR /opt
 RUN apt-get install -y libavformat-dev libavdevice-dev python3-av
 RUN if [ $TARGETARCH = "arm64" ]; then \
-        curl -o graalvm-community.tar.gz -L https://github.com/graalvm/graalvm-ce-builds/releases/download/graal-25.4.4.1.1/graalvm-community-jdk-25i4-25.0.4.1.1_linux-aarch64_bin.tar.gz \
+        curl -o graalvm-community.tar.gz -L https://github.com/graalvm/graalvm-ce-builds/releases/download/graal-25.6.5.1/graalvm-community-jdk-25i6-25.0.5.1_linux-aarch64_bin.tar.gz \
     ; fi
 RUN if [ $TARGETARCH = "amd64" ]; then \
-        curl -o graalvm-community.tar.gz -L https://github.com/graalvm/graalvm-ce-builds/releases/download/graal-25.4.4.1.1/graalvm-community-jdk-25i4-25.0.4.1.1_linux-x64_bin.tar.gz \
+        curl -o graalvm-community.tar.gz -L https://github.com/graalvm/graalvm-ce-builds/releases/download/graal-25.6.5.1/graalvm-community-jdk-25i6-25.0.5.1_linux-x64_bin.tar.gz \
     ; fi
 RUN tar -xzf graalvm-community.tar.gz
 RUN rm -rf graalvm-community.tar.gz
@@ -43,16 +43,16 @@ USER ubuntu
 RUN mkdir actions-runner
 WORKDIR /home/ubuntu/actions-runner
 RUN if [ $TARGETARCH = "arm64" ]; then \
-        curl -o actions-runner-osx-arm64-2.337.0.tar.gz -L https://github.com/actions/runner/releases/download/v2.337.0/actions-runner-osx-arm64-2.337.0.tar.gz && \
-        echo "5a2cd92908a93d7276a194e1de6008099f3e7946f3f8e14aa7a1a7b4a31fdec2 actions-runner-osx-arm64-2.337.0.tar.gz" | sha256sum -c && \
-        tar xzf ./actions-runner-osx-arm64-2.337.0.tar.gz && \
-        rm -rf actions-runner-osx-arm64-2.337.0.tar.gz \
+        curl -o actions-runner-osx-arm64-2.338.2.tar.gz -L https://github.com/actions/runner/releases/download/v2.338.2/actions-runner-osx-arm64-2.338.2.tar.gz && \
+        echo "25a065af409ffa317ab4d5a3b614dd15fc9c40f2172bc1b35a1b1258e919a388 actions-runner-osx-arm64-2.338.2.tar.gz" | sha256sum -c && \
+        tar xzf ./actions-runner-osx-arm64-2.338.2.tar.gz && \
+        rm -rf actions-runner-osx-arm64-2.338.2.tar.gz \
     ; fi
 RUN if [ $TARGETARCH = "amd64" ]; then \
-        curl -o actions-runner-linux-x64-2.337.0.tar.gz -L https://github.com/actions/runner/releases/download/v2.337.0/actions-runner-linux-x64-2.337.0.tar.gz && \
-        echo "70920811a4f8ad4328818682bca5c6469c1c942fab52448868071d0063816613 actions-runner-linux-x64-2.337.0.tar.gz" | sha256sum -c && \
-        tar xzf ./actions-runner-linux-x64-2.337.0.tar.gz && \
-        rm -rf actions-runner-linux-x64-2.337.0.tar.gz \
+        curl -o actions-runner-linux-x64-2.338.2.tar.gz -L https://github.com/actions/runner/releases/download/v2.338.2/actions-runner-linux-x64-2.338.2.tar.gz && \
+        echo "baebf204307bac6193480852732f0aba2ae97b6c5597c244f4d5558390147c40 actions-runner-linux-x64-2.338.2.tar.gz" | sha256sum -c && \
+        tar xzf ./actions-runner-linux-x64-2.338.2.tar.gz && \
+        rm -rf actions-runner-linux-x64-2.338.2.tar.gz \
     ; fi
 COPY home/ubuntu/actions-runner/add-runner.sh /home/ubuntu/actions-runner/add-runner.sh
 
@@ -61,7 +61,7 @@ WORKDIR /home/ubuntu
 COPY --chown=ubuntu home/ubuntu/gradle-template/ gradle-template/
 WORKDIR /home/ubuntu/gradle-template
 # RUN ./gradlew --version
-RUN ./gradlew wrapper --gradle-version 9.7.1
+RUN ./gradlew wrapper --gradle-version 9.9.3
 RUN ./gradlew wrapper
 # Install playwright
 USER root
