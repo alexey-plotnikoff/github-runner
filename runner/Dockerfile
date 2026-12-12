@@ -34,6 +34,14 @@ COPY intermediate.der /opt/jdk/
 RUN keytool -importcert -alias home -keystore $JAVA_HOME/lib/security/cacerts -storepass changeit -file /opt/jdk/intermediate.der -noprompt
 RUN rm -rf /opt/jdk/intermediate.der
 
+# import Russian Trusted CA certificates of the Ministry of Digital Development (НУЦ Минцифры):
+# root CA is the trust anchor, both issuing Sub CAs cover sites with incomplete chains
+COPY certs/ /opt/jdk/certs/
+RUN keytool -importcert -alias russian-trusted-root-ca -keystore $JAVA_HOME/lib/security/cacerts -storepass changeit -file /opt/jdk/certs/russian_trusted_root_ca.crt -noprompt && \
+    keytool -importcert -alias russian-trusted-sub-ca -keystore $JAVA_HOME/lib/security/cacerts -storepass changeit -file /opt/jdk/certs/russian_trusted_sub_ca.crt -noprompt && \
+    keytool -importcert -alias russian-trusted-sub-ca-2024 -keystore $JAVA_HOME/lib/security/cacerts -storepass changeit -file /opt/jdk/certs/russian_trusted_sub_ca_2024.crt -noprompt
+RUN rm -rf /opt/jdk/certs
+
 RUN apt-get clean && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /home/ubuntu
