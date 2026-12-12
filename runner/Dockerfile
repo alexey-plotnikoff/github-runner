@@ -51,25 +51,35 @@ USER ubuntu
 # ARG RUNNER_VERSION: empty (default) = latest release at build time;
 # pin a version (docker build --build-arg RUNNER_VERSION=2.339.0) for reproducible builds.
 # The SHA-256 digest is fetched from the GitHub release API and verified after download.
+# Note: /bin/sh in this image is dash, whose echo builtin interprets backslash
+# escapes and would corrupt the JSON \n sequences from the API, so printf is
+# used instead. Raw control characters are stripped defensively before jq.
 ARG RUNNER_VERSION=
 RUN mkdir actions-runner
 WORKDIR /home/ubuntu/actions-runner
 RUN set -eu; \
     if [ -n "$RUNNER_VERSION" ]; then \
-        RELEASE_JSON=$(curl -fsSL "https://api.github.com/repos/actions/runner/releases/tags/v${RUNNER_VERSION}"); \
+        RELEASE_JSON=$(curl -fsSL --retry 3 "https://api.github.com/repos/actions/runner/releases/tags/v${RUNNER_VERSION}"); \
     else \
-        RELEASE_JSON=$(curl -fsSL "https://api.github.com/repos/actions/runner/releases/latest"); \
+        RELEASE_JSON=$(curl -fsSL --retry 3 "https://api.github.com/repos/actions/runner/releases/latest"); \
     fi; \
-    RUNNER_VERSION=$(echo "$RELEASE_JSON" | jq -er '.tag_name' | sed 's/^v//'); \
+    RELEASE_JSON=$(printf '%s' "$RELEASE_JSON" | tr -d '\000-\037'); \
+    if ! printf '%s' "$RELEASE_JSON" | jq -e 'type == "object" and (.tag_name | type == "string")' >/dev/null 2>&1; then \
+        echo "ERROR: unexpected GitHub releases API response (rate limited or corrupted?), first 300 bytes:" >&2; \
+        printf '%s' "$RELEASE_JSON" | head -c 300 >&2; \
+        echo >&2; \
+        exit 1; \
+    fi; \
+    RUNNER_VERSION=$(printf '%s' "$RELEASE_JSON" | jq -er '.tag_name | ltrimstr("v")'); \
     case "$TARGETARCH" in \
         amd64) RUNNER_PKG_ARCH=linux-x64 ;; \
         arm64) RUNNER_PKG_ARCH=linux-arm64 ;; \
         *) echo "Unsupported architecture: $TARGETARCH" >&2; exit 1 ;; \
     esac; \
     RUNNER_TARBALL="actions-runner-${RUNNER_PKG_ARCH}-${RUNNER_VERSION}.tar.gz"; \
-    RUNNER_SHA256=$(echo "$RELEASE_JSON" | jq -r --arg name "$RUNNER_TARBALL" 'first(.assets[] | select(.name == $name) | .digest) // empty' | sed 's/^sha256://'); \
+    RUNNER_SHA256=$(printf '%s' "$RELEASE_JSON" | jq -r --arg name "$RUNNER_TARBALL" '(first(.assets[] | select(.name == $name) | .digest) // empty) | sub("^sha256:"; "")'); \
     echo "Installing actions/runner ${RUNNER_VERSION} for ${RUNNER_PKG_ARCH} (sha256: ${RUNNER_SHA256:-unknown})"; \
-    curl -fsSL -o "$RUNNER_TARBALL" "https://github.com/actions/runner/releases/download/v${RUNNER_VERSION}/${RUNNER_TARBALL}"; \
+    curl -fsSL --retry 3 -o "$RUNNER_TARBALL" "https://github.com/actions/runner/releases/download/v${RUNNER_VERSION}/${RUNNER_TARBALL}"; \
     if [ -n "$RUNNER_SHA256" ]; then \
         echo "${RUNNER_SHA256}  ${RUNNER_TARBALL}" | sha256sum -c -; \
     else \
