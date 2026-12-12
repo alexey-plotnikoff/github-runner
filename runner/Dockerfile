@@ -54,11 +54,11 @@ RUN if [ $TARGETARCH = "amd64" ]; then \
         tar xzf ./actions-runner-linux-x64-2.338.2.tar.gz && \
         rm -rf actions-runner-linux-x64-2.338.2.tar.gz \
     ; fi
-COPY home/ubuntu/actions-runner/add-runner.sh /home/ubuntu/actions-runner/add-runner.sh
+COPY actions-runner/add-runner.sh /home/ubuntu/actions-runner/add-runner.sh
 
 # Download gradle
 WORKDIR /home/ubuntu
-COPY --chown=ubuntu home/ubuntu/gradle-template/ gradle-template/
+COPY --chown=ubuntu gradle-template/ gradle-template/
 WORKDIR /home/ubuntu/gradle-template
 # RUN ./gradlew --version
 RUN ./gradlew wrapper --gradle-version 9.9.3
