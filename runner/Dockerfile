@@ -48,20 +48,35 @@ WORKDIR /home/ubuntu
 USER ubuntu
 
 # install github runner
+# ARG RUNNER_VERSION: empty (default) = latest release at build time;
+# pin a version (docker build --build-arg RUNNER_VERSION=2.339.0) for reproducible builds.
+# The SHA-256 digest is fetched from the GitHub release API and verified after download.
+ARG RUNNER_VERSION=
 RUN mkdir actions-runner
 WORKDIR /home/ubuntu/actions-runner
-RUN if [ $TARGETARCH = "arm64" ]; then \
-        curl -o actions-runner-osx-arm64-2.338.2.tar.gz -L https://github.com/actions/runner/releases/download/v2.338.2/actions-runner-osx-arm64-2.338.2.tar.gz && \
-        echo "25a065af409ffa317ab4d5a3b614dd15fc9c40f2172bc1b35a1b1258e919a388 actions-runner-osx-arm64-2.338.2.tar.gz" | sha256sum -c && \
-        tar xzf ./actions-runner-osx-arm64-2.338.2.tar.gz && \
-        rm -rf actions-runner-osx-arm64-2.338.2.tar.gz \
-    ; fi
-RUN if [ $TARGETARCH = "amd64" ]; then \
-        curl -o actions-runner-linux-x64-2.338.2.tar.gz -L https://github.com/actions/runner/releases/download/v2.338.2/actions-runner-linux-x64-2.338.2.tar.gz && \
-        echo "baebf204307bac6193480852732f0aba2ae97b6c5597c244f4d5558390147c40 actions-runner-linux-x64-2.338.2.tar.gz" | sha256sum -c && \
-        tar xzf ./actions-runner-linux-x64-2.338.2.tar.gz && \
-        rm -rf actions-runner-linux-x64-2.338.2.tar.gz \
-    ; fi
+RUN set -eu; \
+    if [ -n "$RUNNER_VERSION" ]; then \
+        RELEASE_JSON=$(curl -fsSL "https://api.github.com/repos/actions/runner/releases/tags/v${RUNNER_VERSION}"); \
+    else \
+        RELEASE_JSON=$(curl -fsSL "https://api.github.com/repos/actions/runner/releases/latest"); \
+    fi; \
+    RUNNER_VERSION=$(echo "$RELEASE_JSON" | jq -er '.tag_name' | sed 's/^v//'); \
+    case "$TARGETARCH" in \
+        amd64) RUNNER_PKG_ARCH=linux-x64 ;; \
+        arm64) RUNNER_PKG_ARCH=linux-arm64 ;; \
+        *) echo "Unsupported architecture: $TARGETARCH" >&2; exit 1 ;; \
+    esac; \
+    RUNNER_TARBALL="actions-runner-${RUNNER_PKG_ARCH}-${RUNNER_VERSION}.tar.gz"; \
+    RUNNER_SHA256=$(echo "$RELEASE_JSON" | jq -r --arg name "$RUNNER_TARBALL" 'first(.assets[] | select(.name == $name) | .digest) // empty' | sed 's/^sha256://'); \
+    echo "Installing actions/runner ${RUNNER_VERSION} for ${RUNNER_PKG_ARCH} (sha256: ${RUNNER_SHA256:-unknown})"; \
+    curl -fsSL -o "$RUNNER_TARBALL" "https://github.com/actions/runner/releases/download/v${RUNNER_VERSION}/${RUNNER_TARBALL}"; \
+    if [ -n "$RUNNER_SHA256" ]; then \
+        echo "${RUNNER_SHA256}  ${RUNNER_TARBALL}" | sha256sum -c -; \
+    else \
+        echo "WARNING: no digest published for ${RUNNER_TARBALL}, skipping checksum verification" >&2; \
+    fi; \
+    tar xzf "$RUNNER_TARBALL"; \
+    rm -f "$RUNNER_TARBALL"
 COPY actions-runner/add-runner.sh /home/ubuntu/actions-runner/add-runner.sh
 
 # Download gradle

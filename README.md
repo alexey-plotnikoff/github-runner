@@ -19,7 +19,7 @@ You have a free time and you want to code a little you own project. So you only 
 1. Generate your personal [access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens).
 2. Set `GITHUB_TOKEN` environment variable with your access token value.
 3. Set correct `ORGANIZATION` and `REPO` values in `env` file.
-4. Build runner image (based on `ubuntu:latest`)
+4. Build runner image (based on `ubuntu:latest`). By default the latest `actions/runner` release is downloaded; pass `--build-arg RUNNER_VERSION=<version>` to pin a specific one:
 ```
 cd runner
 docker build -t github-runner-ubuntu .
