@@ -34,31 +34,54 @@ COPY intermediate.der /opt/jdk/
 RUN keytool -importcert -alias home -keystore $JAVA_HOME/lib/security/cacerts -storepass changeit -file /opt/jdk/intermediate.der -noprompt
 RUN rm -rf /opt/jdk/intermediate.der
 
+# import Russian Trusted CA certificates of the Ministry of Digital Development (НУЦ Минцифры):
+# root CA is the trust anchor, both issuing Sub CAs cover sites with incomplete chains
+COPY certs/ /opt/jdk/certs/
+RUN keytool -importcert -alias russian-trusted-root-ca -keystore $JAVA_HOME/lib/security/cacerts -storepass changeit -file /opt/jdk/certs/russian_trusted_root_ca.crt -noprompt && \
+    keytool -importcert -alias russian-trusted-sub-ca -keystore $JAVA_HOME/lib/security/cacerts -storepass changeit -file /opt/jdk/certs/russian_trusted_sub_ca.crt -noprompt && \
+    keytool -importcert -alias russian-trusted-sub-ca-2024 -keystore $JAVA_HOME/lib/security/cacerts -storepass changeit -file /opt/jdk/certs/russian_trusted_sub_ca_2024.crt -noprompt
+RUN rm -rf /opt/jdk/certs
+
 RUN apt-get clean && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /home/ubuntu
 USER ubuntu
 
 # install github runner
+# ARG RUNNER_VERSION: empty (default) = latest release at build time;
+# pin a version (docker build --build-arg RUNNER_VERSION=2.339.0) for reproducible builds.
+# The SHA-256 digest is fetched from the GitHub release API and verified after download.
+ARG RUNNER_VERSION=
 RUN mkdir actions-runner
 WORKDIR /home/ubuntu/actions-runner
-RUN if [ $TARGETARCH = "arm64" ]; then \
-        curl -o actions-runner-osx-arm64-2.338.2.tar.gz -L https://github.com/actions/runner/releases/download/v2.338.2/actions-runner-osx-arm64-2.338.2.tar.gz && \
-        echo "25a065af409ffa317ab4d5a3b614dd15fc9c40f2172bc1b35a1b1258e919a388 actions-runner-osx-arm64-2.338.2.tar.gz" | sha256sum -c && \
-        tar xzf ./actions-runner-osx-arm64-2.338.2.tar.gz && \
-        rm -rf actions-runner-osx-arm64-2.338.2.tar.gz \
-    ; fi
-RUN if [ $TARGETARCH = "amd64" ]; then \
-        curl -o actions-runner-linux-x64-2.338.2.tar.gz -L https://github.com/actions/runner/releases/download/v2.338.2/actions-runner-linux-x64-2.338.2.tar.gz && \
-        echo "baebf204307bac6193480852732f0aba2ae97b6c5597c244f4d5558390147c40 actions-runner-linux-x64-2.338.2.tar.gz" | sha256sum -c && \
-        tar xzf ./actions-runner-linux-x64-2.338.2.tar.gz && \
-        rm -rf actions-runner-linux-x64-2.338.2.tar.gz \
-    ; fi
-COPY home/ubuntu/actions-runner/add-runner.sh /home/ubuntu/actions-runner/add-runner.sh
+RUN set -eu; \
+    if [ -n "$RUNNER_VERSION" ]; then \
+        RELEASE_JSON=$(curl -fsSL "https://api.github.com/repos/actions/runner/releases/tags/v${RUNNER_VERSION}"); \
+    else \
+        RELEASE_JSON=$(curl -fsSL "https://api.github.com/repos/actions/runner/releases/latest"); \
+    fi; \
+    RUNNER_VERSION=$(echo "$RELEASE_JSON" | jq -er '.tag_name' | sed 's/^v//'); \
+    case "$TARGETARCH" in \
+        amd64) RUNNER_PKG_ARCH=linux-x64 ;; \
+        arm64) RUNNER_PKG_ARCH=linux-arm64 ;; \
+        *) echo "Unsupported architecture: $TARGETARCH" >&2; exit 1 ;; \
+    esac; \
+    RUNNER_TARBALL="actions-runner-${RUNNER_PKG_ARCH}-${RUNNER_VERSION}.tar.gz"; \
+    RUNNER_SHA256=$(echo "$RELEASE_JSON" | jq -r --arg name "$RUNNER_TARBALL" 'first(.assets[] | select(.name == $name) | .digest) // empty' | sed 's/^sha256://'); \
+    echo "Installing actions/runner ${RUNNER_VERSION} for ${RUNNER_PKG_ARCH} (sha256: ${RUNNER_SHA256:-unknown})"; \
+    curl -fsSL -o "$RUNNER_TARBALL" "https://github.com/actions/runner/releases/download/v${RUNNER_VERSION}/${RUNNER_TARBALL}"; \
+    if [ -n "$RUNNER_SHA256" ]; then \
+        echo "${RUNNER_SHA256}  ${RUNNER_TARBALL}" | sha256sum -c -; \
+    else \
+        echo "WARNING: no digest published for ${RUNNER_TARBALL}, skipping checksum verification" >&2; \
+    fi; \
+    tar xzf "$RUNNER_TARBALL"; \
+    rm -f "$RUNNER_TARBALL"
+COPY actions-runner/add-runner.sh /home/ubuntu/actions-runner/add-runner.sh
 
 # Download gradle
 WORKDIR /home/ubuntu
-COPY --chown=ubuntu home/ubuntu/gradle-template/ gradle-template/
+COPY --chown=ubuntu gradle-template/ gradle-template/
 WORKDIR /home/ubuntu/gradle-template
 # RUN ./gradlew --version
 RUN ./gradlew wrapper --gradle-version 9.9.3
